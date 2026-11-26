@@ -161,14 +161,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // はじめての案内の「試してみよう」に知らせる
         GestureBroadcast.post(event)
-        // TriTab 自身の画面（設定・案内）が前面のときは何もしない（⌘W で閉じてしまわないように）
+        // 5本指の上スワイプでのスリープはキーを送らないので、TriTab の画面（設定・案内）が前面でも動かす。
+        // 設定でオンにしたあと、画面を閉じずにそのまま試せるように
+        if case .swipe(.up, 5) = event, settings.fiveFingerSwipeUp != .off {
+            touch.log("ジェスチャー \(event) frontmost=\(frontmostBundleID ?? "nil") → スリープ（\(settings.fiveFingerSwipeUp.rawValue)）")
+            goToSleep(settings.fiveFingerSwipeUp)
+            return
+        }
+        // TriTab 自身の画面（設定・案内）が前面のときは、ほかのジェスチャーは何もしない（⌘W で閉じてしまわないように）
         if frontmostBundleID == Bundle.main.bundleIdentifier { return }
         touch.log("ジェスチャー \(event) frontmost=\(frontmostBundleID ?? "nil")")
         switch event {
         case let .swipe(direction, fingers) where fingers == n:
             perform(settings.mapping.action(for: direction))
-        case .swipe(.up, 5) where settings.fiveFingerSwipeUp != .off:
-            goToSleep(settings.fiveFingerSwipeUp)
         case .tap(let fingers) where fingers == n && settings.tapNewTab:
             perform(.newTab)
         case .tap(let fingers) where fingers == n + 1 && settings.imeTap:
