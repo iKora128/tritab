@@ -253,24 +253,51 @@ import Testing
     }
 
     @Test func dragOutOperationsDependOnTheKind() {
-        #expect(ShelfRules.dragOutOperations(for: .reference) == [.copy, .link, .generic, .move])
-        #expect(ShelfRules.dragOutOperations(for: .copy) == [.copy, .generic, .move]) // トレイの中の複製へのエイリアスは作らせない
-        #expect(ShelfRules.dragOutOperations(for: .memo) == .copy)
-        // まとめてドラッグするときは、全部に共通する操作だけ
-        #expect(ShelfRules.dragOutOperations(for: [.reference, .copy]) == [.copy, .generic, .move])
-        #expect(ShelfRules.dragOutOperations(for: [.reference, .memo]) == .copy)
+        for rule in [ShelfAfterDragOut.remove, .removeWhenMoved] {
+            #expect(ShelfRules.dragOutOperations(for: .reference, after: rule) == [.copy, .link, .generic, .move])
+            #expect(ShelfRules.dragOutOperations(for: .copy, after: rule) == [.copy, .generic, .move]) // トレイの中の複製へのエイリアスは作らせない
+            #expect(ShelfRules.dragOutOperations(for: .memo, after: rule) == .copy)
+            // まとめてドラッグするときは、全部に共通する操作だけ
+            #expect(ShelfRules.dragOutOperations(for: [.reference, .copy], after: rule) == [.copy, .generic, .move])
+            #expect(ShelfRules.dragOutOperations(for: [.reference, .memo], after: rule) == .copy)
+        }
     }
 
-    @Test func onlyMovedItemsLeaveTheShelf() {
-        #expect(!ShelfRules.staysOnShelf(.reference, after: .move))
-        #expect(!ShelfRules.staysOnShelf(.copy, after: .generic))
+    @Test func keptItemsAreNeverMovedOut() {
+        // トレイに残すなら、元のファイルもトレイの複製も行き先へ移さない（コピーかエイリアスだけ）
+        #expect(ShelfRules.dragOutOperations(for: .reference, after: .keep) == [.copy, .link])
+        #expect(ShelfRules.dragOutOperations(for: .copy, after: .keep) == .copy)
+        #expect(ShelfRules.dragOutOperations(for: .memo, after: .keep) == .copy)
+        #expect(ShelfRules.dragOutOperations(for: [.reference, .copy], after: .keep) == .copy)
+        for operation: ShelfDragOperation in [.move, .generic, .copy, .link, []] {
+            for kind: ShelfItem.Kind in [.reference, .copy, .memo] {
+                #expect(ShelfRules.staysOnShelf(kind, after: operation, rule: .keep))
+            }
+        }
+    }
+
+    @Test func droppedItemsLeaveTheShelfByDefault() {
+        // 移動でもコピーでもエイリアスでも、置けたら消える。メモも
+        for operation: ShelfDragOperation in [.move, .generic, .copy, .link] {
+            for kind: ShelfItem.Kind in [.reference, .copy, .memo] {
+                #expect(!ShelfRules.staysOnShelf(kind, after: operation, rule: .remove))
+            }
+        }
+        // 置けなかった・やめた
+        #expect(ShelfRules.staysOnShelf(.reference, after: [], rule: .remove))
+        #expect(ShelfRules.staysOnShelf(.memo, after: [], rule: .remove))
+    }
+
+    @Test func onlyMovedItemsLeaveTheShelfWhenChosen() {
+        #expect(!ShelfRules.staysOnShelf(.reference, after: .move, rule: .removeWhenMoved))
+        #expect(!ShelfRules.staysOnShelf(.copy, after: .generic, rule: .removeWhenMoved))
         // ⌥でコピーした・別のディスクへコピーされた・メールに添付した・エイリアスを作った・置けなかった
-        #expect(ShelfRules.staysOnShelf(.reference, after: .copy))
-        #expect(ShelfRules.staysOnShelf(.copy, after: .copy))
-        #expect(ShelfRules.staysOnShelf(.reference, after: .link))
-        #expect(ShelfRules.staysOnShelf(.copy, after: []))
+        #expect(ShelfRules.staysOnShelf(.reference, after: .copy, rule: .removeWhenMoved))
+        #expect(ShelfRules.staysOnShelf(.copy, after: .copy, rule: .removeWhenMoved))
+        #expect(ShelfRules.staysOnShelf(.reference, after: .link, rule: .removeWhenMoved))
+        #expect(ShelfRules.staysOnShelf(.copy, after: [], rule: .removeWhenMoved))
         // メモはいつも残る
-        #expect(ShelfRules.staysOnShelf(.memo, after: .move))
+        #expect(ShelfRules.staysOnShelf(.memo, after: .move, rule: .removeWhenMoved))
     }
 
     @Test func dropsAreReadInTheOrderThatKeepsTheMost() {

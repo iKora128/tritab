@@ -201,6 +201,13 @@ final class ShelfController: NSObject {
     }
     /// トレイのスイッチで置き方を変えたとき（設定に書き戻す）
     var onDropModeChange: ((ShelfDropMode) -> Void)?
+    /// 外へ持ち出して置いたあと、項目をどうするか（設定の「持ち出したあと」）
+    var afterDragOut: ShelfAfterDragOut = .remove
+    /// 持ち出してトレイから消えたコピーとメモ。しばらくしてからゴミ箱へ移す
+    private var pendingDiscards: [ShelfItem] = []
+    /// 持ち出して消えたコピーとメモを、ゴミ箱へ移すまでの時間。行き先のアプリが、置いたあとでファイルを読みに来ることがある
+    /// （ブラウザのフォームが送るときに読む、Finder が順にコピーしている、など）ので、それまでは元の場所に置いておく
+    private static let discardDelay: TimeInterval = 10 * 60
     /// 右クリックメニューを開いているあいだ（トレイを閉じない）
     var menuOpen = false
     /// マウスが乗っている項目（スペースで Quick Look する対象）
@@ -589,38 +596,72 @@ final class ShelfController: NSObject {
         remove(items.map(\.id))
     }
 
-    /// 外へのドラッグが終わった。移動として受け取られたファイルはトレイから外す（コピーやエイリアスなら残す。ShelfRules）。
-    /// まとめは、持ち出したファイルが全部移動したら消え、残りがあればそのまま残る
+    /// 外へのドラッグが終わった。設定の「持ち出したあと」に従って、持ち出したファイルをトレイから外す（ShelfRules.staysOnShelf）。
+    /// まとめは、持ち出したファイルを外し、残りがあればそのまま残る
     func dragEnded(_ dragged: [ShelfItem], operation: ShelfDragOperation) {
-        shelfTrace("out.end operation=\(operation) state=\(state)")
+        let rule = afterDragOut
+        shelfTrace("out.end operation=\(operation.rawValue) rule=\(rule) state=\(state)")
         draggingOut = false
-        var moved: [(itemID: UUID, file: ShelfItem)] = []
-        for d in dragged where !ShelfRules.staysOnShelf(d.kind, after: operation) {
+        var removed: [(itemID: UUID, file: ShelfItem)] = []
+        for d in dragged where !ShelfRules.staysOnShelf(d.kind, after: operation, rule: rule) {
             guard let i = items.firstIndex(where: { $0.id == d.id }) else { continue }
             let ids = Set(d.files.map(\.id))
-            moved += items[i].files.filter { ids.contains($0.id) }.map { (d.id, $0) }
+            removed += items[i].files.filter { ids.contains($0.id) }.map { (d.id, $0) }
             if let rest = items[i].removingFiles(ids) { items[i] = rest } else { items.remove(at: i) }
         }
-        if !moved.isEmpty {
-            for (_, file) in moved {
+        if !removed.isEmpty {
+            for (_, file) in removed {
                 ShelfThumbnails.shared.forget(file.url)
                 library.cleanUpAfterMove(file)
             }
             itemsChanged()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.restoreUnmoved(moved) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.settleDraggedOut(removed, rule: rule) }
         }
         scheduleSettle(after: 0.3)
     }
 
-    /// 移動として受け取られたのに、ファイルが元の場所に残っているものをトレイに戻す
-    /// （Finder の「同じ名前があります」で中止した、移動と返して読んだだけのアプリ、など）。
-    /// 移動されたコピーの、空になったフォルダはここで片付ける
-    private func restoreUnmoved(_ moved: [(itemID: UUID, file: ShelfItem)]) {
+    /// 持ち出してトレイから外したファイルの、置いてから 3 秒後の後始末。移動されたコピーは、空になったフォルダを片付ける。
+    /// 元の場所に残っているもの（コピーとして受け取られた、移動がやめになった）は:
+    /// - トレイから消す: コピーとメモを、しばらくしてからゴミ箱へ移す
+    /// - 移動したときだけ消す: 移動がやめになったとみなして、トレイに戻す
+    private func settleDraggedOut(_ removed: [(itemID: UUID, file: ShelfItem)], rule: ShelfAfterDragOut) {
         let exists = { (file: ShelfItem) in FileManager.default.fileExists(atPath: file.url.path) }
-        moved.filter { !exists($0.file) }.forEach { library.cleanUpAfterMove($0.file) }
+        removed.filter { !exists($0.file) }.forEach { library.cleanUpAfterMove($0.file) }
+        let remaining = removed.filter { exists($0.file) }
+        guard !remaining.isEmpty else { return }
+        if rule == .remove {
+            discardLater(remaining.map(\.file))
+        } else {
+            restoreUnmoved(remaining)
+        }
+    }
+
+    /// 持ち出して消えたコピーとメモを、しばらくしてからゴミ箱へ移す（戻せるように。参照の元のファイルには触らない）
+    private func discardLater(_ files: [ShelfItem]) {
+        let files = files.filter { $0.kind != .reference }
+        guard !files.isEmpty else { return }
+        pendingDiscards += files
+        let ids = Set(files.map(\.id))
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.discardDelay) { [weak self] in self?.discardPending(ids) }
+    }
+
+    /// ゴミ箱へ移すのを待っているものを、いま移す（終了するとき。メモは一覧になければ次の起動で戻ってくるため）
+    func discardPendingNow() {
+        discardPending(Set(pendingDiscards.map(\.id)))
+    }
+
+    private func discardPending(_ ids: Set<UUID>) {
+        let files = pendingDiscards.filter { ids.contains($0.id) }
+        pendingDiscards.removeAll { ids.contains($0.id) }
+        files.forEach(library.discard)
+    }
+
+    /// 移動として受け取られたのに、ファイルが元の場所に残っているものをトレイに戻す（「移動したときだけ消す」のとき）。
+    /// Finder の「同じ名前があります」で中止した、移動と返して読んだだけのアプリ、など
+    private func restoreUnmoved(_ remaining: [(itemID: UUID, file: ShelfItem)]) {
         guard enabled else { return }
         let onShelf = Set(items.flatMap(\.files).map(\.id))
-        let unmoved = moved.filter { exists($0.file) && !onShelf.contains($0.file.id) }
+        let unmoved = remaining.filter { !onShelf.contains($0.file.id) }
         guard !unmoved.isEmpty else { return }
         // もとの項目ごとに戻す（まとめが残っていれば、その中へ）
         var back: [ShelfItem] = []
@@ -2129,6 +2170,17 @@ final class ShelfItemView: NSView, NSDraggingSource {
     /// まとめの、うしろに重ねるカードと、中の数
     private let backCards = [NSImageView(), NSImageView()]
     private let countBadge = ShelfCountBadge()
+    /// マウスを乗せているあいだ、右上の角に出す ×（押すとトレイから外す）
+    private lazy var removeButton: ShelfFirstClickButton = {
+        let tip = L("トレイから削除", "Remove from Shelf")
+        let b = ShelfFirstClickButton(image: ShelfRemoveMark.image, target: self, action: #selector(removeFromShelf))
+        b.isBordered = false
+        b.imagePosition = .imageOnly
+        b.toolTip = tip
+        b.setAccessibilityLabel(tip)
+        b.isHidden = true
+        return b
+    }()
     private var spinner: NSProgressIndicator?
     private var mouseDownEvent: NSEvent?
     /// 選んである項目を修飾キーなしで押した（離したときにドラッグしていなければ、その項目だけを選び直す）
@@ -2200,6 +2252,12 @@ final class ShelfItemView: NSView, NSDraggingSource {
         addSubview(badge)
         countBadge.frame = NSRect(x: thumbFrame.maxX - 20, y: thumbFrame.maxY - 12, width: 26, height: 15)
         addSubview(countBadge)
+        // × は右上の角に重ねる（付箋はその角、ファイルとまとめはサムネイルの枠の角。まとめでは右上の数と同じところ）
+        let corner = isMemo ? memoCard.frame : thumbFrame
+        let s = ShelfRemoveMark.size
+        removeButton.frame = NSRect(x: min(corner.maxX - 2 - s / 2, Self.width - s),
+                                    y: min(corner.maxY - 3 - s / 2, Self.height - s), width: s, height: s)
+        addSubview(removeButton)
 
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
@@ -2299,22 +2357,37 @@ final class ShelfItemView: NSView, NSDraggingSource {
     // TriTab は前面に出ないので、最初のクリックから受け取る
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // 中のサムネイルや名前の文字ではなく、項目そのものでクリックを受ける。
+    // 中のサムネイルや名前の文字ではなく、項目そのものでクリックを受ける（× だけは × が受ける）。
     // 前面にないアプリのウィンドウでは、押したところにあるビューが acceptsFirstMouse で true を返さないと、
     // 最初の押す・動かす・離すが丸ごと捨てられる。サムネイル（NSImageView）や文字は false なので、
     // トレイを開いて最初につかんだときに持ち出しが始まらず、2 回目からしか動かなかった
     override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit === removeButton ? hit : self
     }
 
     override func mouseEntered(with event: NSEvent) {
         controller?.hoveredItem = item.id
         hoverLayer.opacity = 1
+        // ほかのアプリから持ってきている最中や、持ち出している最中は出さない
+        showRemoveButton(controller?.receivingDrag == false && controller?.draggingOut == false)
     }
 
     override func mouseExited(with event: NSEvent) {
         if controller?.hoveredItem == item.id { controller?.hoveredItem = nil }
         hoverLayer.opacity = 0
+        showRemoveButton(false)
+    }
+
+    /// × を出す・しまう。まとめでは × が右上の数に重なるので、出しているあいだは数を隠す（数は名前の「N 項目」でもわかる）
+    private func showRemoveButton(_ shown: Bool) {
+        removeButton.isHidden = !shown
+        countBadge.alphaValue = shown ? 0 : 1
+    }
+
+    @objc private func removeFromShelf() {
+        showRemoveButton(false)
+        controller?.remove([item.id])
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -2396,6 +2469,7 @@ final class ShelfItemView: NSView, NSDraggingSource {
         dragged = items
         dragRequested = true
         controller.draggingOut = true
+        showRemoveButton(false)
         shelfTrace("out.begin after=\(Int((now - pressedAt) * 1000))ms files=\(draggingItems.count)")
         _ = beginDraggingSession(with: draggingItems, event: down, source: self)
     }
@@ -2407,12 +2481,13 @@ final class ShelfItemView: NSView, NSDraggingSource {
         return ShelfThumbnails.shared.cached(file.url) ?? ShelfThumbnails.typeIcon(for: file.url)
     }
 
-    /// 行き先に許す操作は、項目の種類で決める（参照は元のファイルを移動、コピーはトレイの複製を移動、メモは書き出すだけ）。
-    /// ⌥を押しながらなら、macOS がコピーだけに絞る
+    /// 行き先に許す操作は、項目の種類と設定の「持ち出したあと」で決める（参照は元のファイルを移動、コピーはトレイの複製を移動、
+    /// メモは書き出すだけ。トレイに残すなら移動させない）。⌥を押しながらなら、macOS がコピーだけに絞る
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication
-            ? NSDragOperation(ShelfRules.dragOutOperations(for: dragged.flatMap(\.files).map(\.kind))) : []
+        guard context == .outsideApplication else { return [] }
+        let kinds = dragged.flatMap(\.files).map(\.kind)
+        return NSDragOperation(ShelfRules.dragOutOperations(for: kinds, after: controller?.afterDragOut ?? .remove))
     }
 
     func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {

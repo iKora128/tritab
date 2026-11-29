@@ -104,6 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         announceUpdateIfNeeded(wasOnboarded: wasOnboarded)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        // 持ち出してトレイから消えたコピーとメモのうち、ゴミ箱へ移すのを待っているものを、いま移す
+        shelf.discardPendingNow()
+    }
+
     /// 更新して起動し直したときに、新しい版になったことを短く知らせる
     private func announceUpdateIfNeeded(wasOnboarded: Bool) {
         let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -369,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         input.imeCommandEnabled = settings.imeCommandActive
         shelf.style = settings.shelfAnimation
         shelf.dropMode = settings.shelfDropMode
+        shelf.afterDragOut = settings.shelfAfterDragOut
         shelf.autoRemoveAfter = settings.shelfAutoRemoveAfter // トレイを有効にする前に（起動して読み込んだときに削除できるように）
         if settings.shelf != shelfEnabled {
             shelfEnabled = settings.shelf

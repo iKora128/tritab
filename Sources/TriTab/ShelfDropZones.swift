@@ -339,6 +339,36 @@ final class ShelfBadgeView: NSView {
     }
 }
 
+/// 項目の右上に出す × の絵。右下の印と同じく、トレイの黒で縁取った丸（灰色）に白い ×。
+/// 線で描く（SF Symbols は描くたびに重いので、項目ごとに作らず、1 枚を使い回す）
+enum ShelfRemoveMark {
+    static let size: CGFloat = 18
+
+    static let image: NSImage = {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            let r = rect.insetBy(dx: 0.5, dy: 0.5)
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: r).fill()
+            NSColor(white: 0.45, alpha: 1).setFill()
+            NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5)).fill()
+            let c = NSPoint(x: rect.midX, y: rect.midY)
+            let d: CGFloat = 3
+            let cross = NSBezierPath()
+            cross.move(to: NSPoint(x: c.x - d, y: c.y - d))
+            cross.line(to: NSPoint(x: c.x + d, y: c.y + d))
+            cross.move(to: NSPoint(x: c.x - d, y: c.y + d))
+            cross.line(to: NSPoint(x: c.x + d, y: c.y - d))
+            cross.lineWidth = 1.6
+            cross.lineCapStyle = .round
+            NSColor.white.setStroke()
+            cross.stroke()
+            return true
+        }
+        image.accessibilityDescription = L("トレイから削除", "Remove from Shelf")
+        return image
+    }()
+}
+
 // MARK: - 部品
 
 /// 項目を左上から並べる入れ物（スクロールの中身。上下を反転して、1 段目を上にする）

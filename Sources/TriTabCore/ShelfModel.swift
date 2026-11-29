@@ -6,7 +6,9 @@ import Foundation
 ///
 /// - 参照（reference）: 元のファイルはその場に置いたまま、ブックマークで指す。外へドラッグすると元のファイルが移動する
 /// - コピー（copy）: トレイの中に複製を持つ。外へドラッグすると複製が移動し、元のファイルはそのまま。貼り付けた画像もこれ
-/// - メモ（memo）: トレイで書いたメモ（.txt）。外へドラッグしても書き出すだけで、トレイに残る
+/// - メモ（memo）: トレイで書いたメモ（.txt）。外へドラッグしても書き出すだけ（トレイのメモ自体は動かさない）
+///
+/// 外へドラッグして置いたあと、項目がトレイに残るかは設定で選ぶ（`ShelfAfterDragOut`）。
 ///
 /// 一度に置いた 2 つ以上のファイルは、1 つの「まとめ」にする（Yoink のスタックと同じ）。
 /// まとめは `members` に 1 ファイルずつの項目を持ち、自分の `url` などは先頭のファイルのもの
@@ -243,6 +245,17 @@ public enum ShelfDropMode: String, CaseIterable, Sendable {
     case reference, copy
 }
 
+/// トレイから外へドラッグして置いたあと、項目をどうするか（設定の「持ち出したあと」）
+public enum ShelfAfterDragOut: String, CaseIterable, Sendable {
+    /// トレイから消す。移動でもコピーでも、行き先に置けたら消える（既定）
+    case remove
+    /// 移動として受け取られたときだけ消す。コピー（⌥を押しながら・別のディスク・メールへの添付など）や
+    /// エイリアスなら残る。メモはいつも残る
+    case removeWhenMoved
+    /// トレイに残す。行き先にはコピーかエイリアスを置き、元のファイルやトレイの複製は動かさない
+    case keep
+}
+
 /// ドラッグや貼り付けで持ってきたもの。トレイはこの順に見て、最初に当てはまるものとして受け取る
 public enum ShelfDropContent: Equatable, Sendable {
     /// ファイル（Finder など）。置き方のスイッチに従う
@@ -376,22 +389,34 @@ public enum ShelfRules {
     /// - 参照: 移動（Finder の既定で、同じディスクの中なら元のファイルが移動する）、⌥でコピー、⌘⌥でエイリアス
     /// - コピー: 移動（トレイの複製が行き先へ移る）と、⌥でコピー。エイリアスは作らせない（トレイから外すと複製は消えるため）
     /// - メモ: コピーだけ（トレイのメモ自体は動かさない）
-    public static func dragOutOperations(for kind: ShelfItem.Kind) -> ShelfDragOperation {
+    ///
+    /// 「トレイに残す」なら移動を許さない（元のファイルやトレイの複製が行き先へ移ると、残した項目の指す先がなくなるため）
+    public static func dragOutOperations(for kind: ShelfItem.Kind, after rule: ShelfAfterDragOut) -> ShelfDragOperation {
+        let operations: ShelfDragOperation
         switch kind {
-        case .reference: return [.copy, .link, .generic, .move]
-        case .copy: return [.copy, .generic, .move]
-        case .memo: return [.copy]
+        case .reference: operations = [.copy, .link, .generic, .move]
+        case .copy: operations = [.copy, .generic, .move]
+        case .memo: operations = [.copy]
         }
+        return rule == .keep ? operations.subtracting([.move, .generic]) : operations
     }
 
     /// まとめてドラッグするときは、全部に共通する操作だけを許す
-    public static func dragOutOperations(for kinds: [ShelfItem.Kind]) -> ShelfDragOperation {
-        kinds.reduce([.copy, .link, .generic, .move]) { $0.intersection(dragOutOperations(for: $1)) }
+    public static func dragOutOperations(for kinds: [ShelfItem.Kind], after rule: ShelfAfterDragOut) -> ShelfDragOperation {
+        kinds.reduce([.copy, .link, .generic, .move]) { $0.intersection(dragOutOperations(for: $1, after: rule)) }
     }
 
-    /// 外へ置いたあと、トレイに残すか。移動として受け取られたらトレイから消え、
-    /// コピー（⌥を押しながら・別のディスク・メールへの添付など）やエイリアスならトレイに残る。メモはいつも残る
-    public static func staysOnShelf(_ kind: ShelfItem.Kind, after operation: ShelfDragOperation) -> Bool {
-        kind == .memo || operation.isDisjoint(with: [.move, .generic])
+    /// 外へ置いたあと、トレイに残すか。置けなかったとき・やめたときは、どれを選んでいても残る
+    /// - トレイから消す: 行き先に置けたら（移動でもコピーでもエイリアスでも）消える
+    /// - 移動したときだけ消す: 移動として受け取られたら消え、コピー（⌥を押しながら・別のディスク・メールへの添付など）や
+    ///   エイリアスなら残る。メモはいつも残る
+    /// - トレイに残す: いつも残る
+    public static func staysOnShelf(_ kind: ShelfItem.Kind, after operation: ShelfDragOperation,
+                                    rule: ShelfAfterDragOut) -> Bool {
+        switch rule {
+        case .remove: return operation.isEmpty
+        case .removeWhenMoved: return kind == .memo || operation.isDisjoint(with: [.move, .generic])
+        case .keep: return true
+        }
     }
 }

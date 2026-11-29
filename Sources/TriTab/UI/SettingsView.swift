@@ -339,6 +339,7 @@ private struct ShelfPane: View {
     @AppStorage("shelf") private var shelf = false
     @AppStorage("shelfAnimation") private var animation: ShelfAnimationStyle = .jelly
     @AppStorage("shelfDropMode") private var dropMode: ShelfDropMode = .reference
+    @AppStorage("shelfAfterDragOut") private var afterDragOut: ShelfAfterDragOut = .remove
     @AppStorage("shelfAutoRemove") private var autoRemoveDays = 0
 
     var body: some View {
@@ -359,6 +360,17 @@ private struct ShelfPane: View {
             } footer: {
                 Text(L("開いているときにノッチの横に出るスイッチでも切り替えられます。ドラッグ中に ⌥ を押しながら離すとコピー、⌘⌥ なら参照になります。ブラウザの画像やリンク、テキストは、どちらを選んでいても TriTab の中に保存します。",
                        "You can also change this with the switch next to the notch while the shelf is open. While dragging, hold ⌥ to add a copy, or ⌘⌥ to add a reference. Images, links, and text from a browser are always saved on the shelf."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Picker(L("持ち出したあと", "After Dragging Out"), selection: $afterDragOut) {
+                    Text(L("トレイから消す", "Remove from Shelf")).tag(ShelfAfterDragOut.remove)
+                    Text(L("移動したときだけ消す", "Remove Only When Moved")).tag(ShelfAfterDragOut.removeWhenMoved)
+                    Text(L("トレイに残す", "Keep on Shelf")).tag(ShelfAfterDragOut.keep)
+                }
+            } footer: {
+                Text(L("トレイから外へドラッグして置いたあと、項目を残すかどうかです。「移動したときだけ消す」では、⌥ を押しながら置いたときや、別のディスク・メールなどに置いたとき（コピーになります）は残ります。「トレイに残す」では、行き先には複製を置き、元のファイルは動かしません。トレイから消えたコピーとメモは、しばらくしてからゴミ箱に入れるので、あとから戻せます。",
+                       "Choose whether an item stays on the shelf after you drag it out and drop it. With Remove Only When Moved, items stay when they’re copied instead: when you hold ⌥, or drop onto another disk or into an app like Mail. With Keep on Shelf, a duplicate is dropped and the original never moves. Copies and notes that leave the shelf go to the Trash after a little while, so you can get them back."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -406,10 +418,10 @@ private struct ShelfPane: View {
                                         "Drop it on the shelf. Files are added the way the switch next to the notch says (reference or copy). Images and links are saved on the shelf, and text becomes a note. Several files dropped at once become one stack."))
                 Step(number: 3, text: L("ノッチにマウスを乗せても開く。開いているあいだは ⌘V でクリップボードの中身を置ける",
                                         "Hovering over the notch also opens the shelf. While it’s open, press ⌘V to add what’s on the clipboard."))
-                Step(number: 4, text: L("置いたファイルを好きな場所へドラッグすると、そこへ移動してトレイから消える。参照なら元のファイルが、コピーなら複製のほうが移動する。⌥を押しながらなら行き先に複製を置き、トレイにも残る",
-                                        "Drag items from the shelf to wherever you like. They move there and leave the shelf: a reference moves the original, a copy moves the shelf’s duplicate. Hold ⌥ to drop a duplicate and keep the item."))
-                Step(number: 5, text: L("⌘クリックや⇧クリック、⌘A でまとめて選べる。右クリックすると「Finder で表示」などのメニューが出る",
-                                        "⌘-click, ⇧-click, or ⌘A selects several items. Right-click for Show in Finder and more."))
+                Step(number: 4, text: L("置いた項目を好きな場所へドラッグすると、そこへ移動して、トレイから消える。参照なら元のファイルが、コピーなら複製のほうが移動する。⌥を押しながらなら、行き先には複製を置く。トレイに残すかどうかは「持ち出したあと」で選べる",
+                                        "Drag items from the shelf to wherever you like. They move there and leave the shelf: a reference moves the original, a copy moves the shelf’s duplicate. Hold ⌥ to drop a duplicate instead. Choose whether items stay with After Dragging Out."))
+                Step(number: 5, text: L("項目にマウスを乗せると右上に出る × で、トレイから削除できる。⌘クリックや⇧クリック、⌘A でまとめて選べる。右クリックすると「Finder で表示」などのメニューが出る",
+                                        "Hover over an item and click the × in its corner to remove it. ⌘-click, ⇧-click, or ⌘A selects several items. Right-click for Show in Finder and more."))
             }
         }
         .formStyle(.grouped)

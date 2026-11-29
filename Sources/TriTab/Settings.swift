@@ -74,6 +74,7 @@ final class Settings {
             "shelf": false,
             "shelfAnimation": "jelly",
             "shelfDropMode": ShelfDropMode.reference.rawValue,
+            "shelfAfterDragOut": ShelfAfterDragOut.remove.rawValue, // 持ち出して置いたら、トレイから消す
             "shelfAutoRemove": 0, // 削除しない（トレイの中身は再起動しても残る、という動きを、選ばない限り変えない）
             "didOnboard": false,
         ])
@@ -158,6 +159,11 @@ final class Settings {
     var shelfDropMode: ShelfDropMode {
         get { ShelfDropMode(rawValue: d.string(forKey: "shelfDropMode") ?? "") ?? .reference }
         set { d.set(newValue.rawValue, forKey: "shelfDropMode") }
+    }
+
+    /// トレイから持ち出して置いたあと、項目をどうするか（消す / 移動したときだけ消す / 残す）
+    var shelfAfterDragOut: ShelfAfterDragOut {
+        ShelfAfterDragOut(rawValue: d.string(forKey: "shelfAfterDragOut") ?? "") ?? .remove
     }
 
     /// トレイに置いてからこの日数がたった項目を、自動で削除する（0 なら削除しない）
