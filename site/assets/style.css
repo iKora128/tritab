@@ -922,3 +922,11 @@ html:lang(ja) .final-card h2 { line-height: 1.35; letter-spacing: 0; }
   .pad .t { display: none; }
   .btn-main, .tab, .win, .caption, .hud, .hud kbd { transition: none; }
 }
+
+/* 紹介動画 */
+.film {
+  max-width: 1000px; margin: 0 auto; aspect-ratio: 16 / 9; overflow: hidden;
+  border-radius: var(--radius); background: #0D0A17; box-shadow: var(--shadow);
+}
+.film video { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 600px) { .film { border-radius: 14px; } }

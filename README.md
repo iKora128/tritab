@@ -5,6 +5,8 @@
 TriTab is a small menu bar app that lets you switch, close, reopen and open browser tabs with trackpad gestures. It's free and open source (MIT).
 It uses about 13 MB of memory while running (BetterTouchTool: about 48 MB).
 
+[![Watch the one-minute intro video](site/assets/film/tritab-en.jpg)](https://ikora128.github.io/tritab/#film)
+
 ## Install
 
 - **DMG**: download the latest `TriTab-x.y.z.dmg` from [Releases](https://github.com/iKora128/tritab/releases/latest), open it, and drag TriTab to Applications.

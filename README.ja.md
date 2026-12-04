@@ -5,6 +5,8 @@
 トラックパッドのジェスチャーでタブを操作する、macOS のメニューバー常駐アプリです。無料で使えるオープンソース（MIT ライセンス）です。
 常駐時のメモリは約 13 MB です（実測。BetterTouchTool は約 48 MB）。
 
+[![1分の紹介動画を見る](site/assets/film/tritab-ja.jpg)](https://ikora128.github.io/tritab/ja/#film)
+
 ## インストール
 
 - **DMG**: [Releases](https://github.com/iKora128/tritab/releases/latest) から最新の `TriTab-x.y.z.dmg` をダウンロードして開き、TriTab を「アプリケーション」へドラッグします。
