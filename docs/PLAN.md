@@ -60,11 +60,13 @@ TriTab — Three-finger tab control for Mac / 3本指で、タブを自在に。
 
 - [x] リポジトリを公開（Public）に切り替える（2026-11-13）
 - [ ] 紹介ページを tritab.app に置く（GitHub Pages ＋ 独自ドメイン）。日本語と英語
+  - 2026-12-03: 1分の紹介動画（日本語はナレーションと字幕、英語は字幕だけ）を載せ、GitHub Pages で `site/` を公開する設定（`.github/workflows/pages.yml`）を用意した。まだ公開していない（リポジトリの設定 › Pages の Source を「GitHub Actions」にしてから main に push すると公開される）。独自ドメイン tritab.app は、まだ取っていない
 - [x] v0.1.0 を GitHub Releases で公開する（2026-11-13）。v0.1.1（ノッチのトレイの強化・ドラッグ中のデスクトップ移動）を公開（2026-11-15）。v0.2.0（ブラウザの画像・リンク・テキストの受け取り、古い項目の自動削除、ドラッグの遅れの修正、5本指で Mac ごとスリープ）を公開（2026-11-25）
+- [ ] v0.3.0（トレイの項目の ×、持ち出したあとに消すか残すかの設定、設定画面を開いていても 5本指でスリープ）を公開する。リリースノートは `packaging/release-notes/0.3.0.md`（2026-12-03）
 - [ ] 告知する:
-  - [ ] X（動画つき）
-  - [ ] Qiita / Zenn の記事（「BetterTouchTool の 3本指タブ操作を単体アプリにした」）
-  - [ ] Product Hunt
+  - [ ] X（動画つき）。下書きは手元の `promo/announce.md`（Git の外）
+  - [ ] Qiita / Zenn の記事（「BetterTouchTool の 3本指タブ操作を単体アプリにした」）。下書きは `promo/article-zenn.md`
+  - [ ] Product Hunt。下書きは `promo/producthunt.md`
 - [ ] Issues でフィードバックを受ける
 
 ## フェーズ 4: その後
