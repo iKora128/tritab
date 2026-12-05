@@ -2,7 +2,7 @@
 
 TriTab — Three-finger tab control for Mac / 3本指で、タブを自在に。
 
-最終更新: 2026-11-25
+最終更新: 2026-12-05
 
 ## いまの状態（できていること）
 
@@ -27,7 +27,7 @@ TriTab — Three-finger tab control for Mac / 3本指で、タブを自在に。
 - [ ] **README の一番上にスクリーンショットと動画（GIF）を置く**
 - [x] **ライセンスを決めて `LICENSE` を置く**（MIT）
 - [ ] **商標を確認する**: 「TriTab」で J-PlatPat（日本）と USPTO（米国）を検索する
-- [ ] **ドメイン tritab.app を取得する**
+- [x] **ドメインを決める**: tritab.app は当面取らず、紹介ページは GitHub Pages の URL のままにする（2026-12-05）。あとから取っても、github.io の URL は新しいドメインへ自動で転送される
 - [x] **プライバシーの説明を書く**: キー入力やタッチの内容をどこにも送らないこと、通信はアップデートの確認だけであることを README に明記した
 - [ ] **新しいユーザーで初回起動を通しで確認する**: macOS に別ユーザーを作り、案内画面 → 許可 → 試してみよう、を確かめる
 - [ ] **いろいろな環境で確認する**:
@@ -60,7 +60,9 @@ TriTab — Three-finger tab control for Mac / 3本指で、タブを自在に。
 
 - [x] リポジトリを公開（Public）に切り替える（2026-11-13）
 - [x] 紹介ページを GitHub Pages で公開する（2026-12-05。https://ikora128.github.io/tritab/ ）。日本語と英語。1分の紹介動画（日本語はナレーションと字幕、英語は字幕だけ）つき。main に `site/` の変更を push すると、`.github/workflows/pages.yml` が置き直す
-- [ ] 紹介ページを独自ドメイン tritab.app に移す（ドメインはまだ取っていない）。移すときは、ページ内の og:url・og:image・hreflang と README のリンクも差し替える
+- [x] 紹介ページに検索と共有のための設定を足す（2026-12-05）: 正規の URL、言語ごとのページの対応（x-default）、構造化データ、共有用画像の大きさと説明、サイトマップ（`site/sitemap.xml`）。日本語版のタイトルに「Mac 用の無料アプリ」を足した
+- [ ] Google Search Console に紹介ページ（URL プレフィックス `https://ikora128.github.io/tritab/`）を登録し、サイトマップを送る。確認用のタグはページの頭に入れる
+- [ ] （ドメインを取ることにしたら）紹介ページを tritab.app に移す。ページ内の正規の URL・og:url・og:image・hreflang・構造化データ・サイトマップと、README のリンクも差し替える
 - [x] v0.1.0 を GitHub Releases で公開する（2026-11-13）。v0.1.1（ノッチのトレイの強化・ドラッグ中のデスクトップ移動）を公開（2026-11-15）。v0.2.0（ブラウザの画像・リンク・テキストの受け取り、古い項目の自動削除、ドラッグの遅れの修正、5本指で Mac ごとスリープ）を公開（2026-11-25）。v0.3.0（トレイの項目の ×、持ち出したあとに消すか残すかの設定、設定画面を開いていても 5本指でスリープ）を公開（2026-12-05）
 - [ ] 告知する:
   - [ ] X（動画つき）。下書きは手元の `promo/announce.md`（Git の外）
@@ -92,7 +94,7 @@ TriTab — Three-finger tab control for Mac / 3本指で、タブを自在に。
 | 一言説明 | Three-finger tab control for Mac ／ 3本指で、タブを自在に。 |
 | 日本語の呼び名 | Notch Shelf は「ノッチのトレイ」。英語を直訳した「棚」は使わない。画面の文言では、言わなくてもわかるところは名前を出さない（「棚の中のコピー」ではなく「コピー」） |
 | バンドル ID | io.github.ikora128.TriTab |
-| ドメイン | tritab.app（未取得） |
+| 紹介ページ | https://ikora128.github.io/tritab/ （GitHub Pages。独自ドメインは当面取らない） |
 | リポジトリ | github.com/iKora128/tritab（公開） |
 | ライセンス | MIT |
 | 配布 | GitHub Releases（DMG・ZIP）と Homebrew の tap（`ikora128/tap/tritab`） |
