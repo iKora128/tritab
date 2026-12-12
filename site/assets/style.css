@@ -843,6 +843,27 @@ html:lang(ja) .g h3, html:lang(ja) #gestures .fine { word-break: keep-all; overf
   .values { grid-template-columns: 1fr; }
 }
 
+/* ---------- 乗り換え（ほかのアプリから） ---------- */
+
+/* 前の「特長」と同じ地の色なので、間の余白は「特長」の下の余白だけにする */
+#alternatives { padding-top: 0; }
+
+.swaps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 960px; margin: 0 auto; }
+.swap { display: flex; flex-direction: column; padding: 26px 26px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.swap h3 { margin: 0 0 10px; font-size: 20px; }
+.swap p { margin: 0 0 16px; color: var(--sub); font-size: 15px; }
+.swap .to {
+  align-self: flex-start; margin-bottom: 14px; padding: 4px 12px;
+  border-radius: 999px; background: var(--bg-soft); color: var(--accent); font-size: 13px; font-weight: 600;
+}
+.swap .to span { margin-right: .6em; color: var(--sub); font-weight: 500; }
+/* 元のアプリを残したほうがいい場合は、カードの下端にそろえる */
+.swap .keep { margin: auto 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+
+@media (max-width: 760px) {
+  .swaps { grid-template-columns: 1fr; }
+}
+
 /* ---------- はじめかた ---------- */
 
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
