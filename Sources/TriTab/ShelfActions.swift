@@ -4,8 +4,9 @@ import TriTabCore
 // MARK: - 右クリックメニューと、選んだ項目への操作
 
 extension ShelfController {
-    /// 項目の右クリックメニュー。選んである項目の上なら選んだもの全部、そうでなければその項目だけが対象
-    func contextMenu(for id: UUID) -> NSMenu {
+    /// 項目の右クリックメニュー。選んである項目の上なら選んだもの全部、そうでなければその項目だけが対象。
+    /// view は、共有の一覧を出すときの基準にする項目
+    func contextMenu(for id: UUID, from view: NSView) -> NSMenu {
         if !isSelected(id) { select(id) }
         refreshItems(selectedItems.map(\.id))
         let targets = selectedItems
@@ -33,6 +34,18 @@ extension ShelfController {
         menu.addItem(action(L("Finder で表示", "Show in Finder"), enabled: !available.isEmpty) { [weak self] in
             self?.reveal(available)
         })
+        // 送る。AirDrop は送り先を選ぶ画面をすぐに出す。「共有」からは、メッセージやメールなども選べる
+        menu.addItem(.separator())
+        let airDropItem = action(fileCount > 1 ? L("\(fileCount) 項目を AirDrop で送る", "AirDrop \(fileCount) Items")
+                                               : L("AirDrop で送る", "AirDrop"),
+                                 enabled: !available.isEmpty) { [weak self] in self?.airDrop(available) }
+        airDropItem.image = NSSharingService(named: .sendViaAirDrop)?.image
+        menu.addItem(airDropItem)
+        let shareItem = action(L("共有…", "Share…"), enabled: !available.isEmpty) { [weak self, weak view] in
+            if let view { self?.share(available, from: view) }
+        }
+        shareItem.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        menu.addItem(shareItem)
         let references = targets.filter { $0.kind == .reference }
         if !references.isEmpty {
             menu.addItem(.separator())
@@ -104,6 +117,70 @@ extension ShelfController {
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
+    /// AirDrop で送る。送り先（近くの iPhone や Mac）を選ぶ画面をすぐに出す
+    func airDrop(_ targets: [ShelfItem]) {
+        let urls = ShelfRules.sharedURLs(of: current(targets))
+        guard let service = NSSharingService(named: .sendViaAirDrop), !urls.isEmpty,
+              service.canPerform(withItems: urls) else { return NSSound.beep() }
+        rememberAppBeforeSharing()
+        service.delegate = self
+        service.perform(withItems: urls)
+    }
+
+    /// 上の帯のボタン: 選んだ項目を、選んでいなければトレイの中身を全部、AirDrop で送る
+    func airDropSelectionOrAll() {
+        airDrop(selectedItems.isEmpty ? items : selectedItems)
+    }
+
+    /// 共有の一覧（AirDrop・メッセージ・メールなど）を、項目のすぐ下に出す
+    func share(_ targets: [ShelfItem], from view: NSView) {
+        let urls = ShelfRules.sharedURLs(of: current(targets))
+        guard !urls.isEmpty else { return NSSound.beep() }
+        rememberAppBeforeSharing()
+        let picker = NSSharingServicePicker(items: urls)
+        picker.delegate = self
+        sharePicker = picker // 一覧を出しているあいだは、トレイを閉じない（scheduleSettle）
+        // 一覧は、TriTab が前面のアプリでないと出ない。前に出してから出す（閉じたら sharingEnded で元のアプリへ戻す）
+        NSApp.activate(ignoringOtherApps: true)
+        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        NotificationCenter.default.addObserver(self, selector: #selector(appResignedWhileSharing),
+                                               name: NSApplication.didResignActiveNotification, object: nil)
+        // 前に出られなかったときは、一覧も出ていない
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            if !NSApp.isActive { self?.sharePickerClosed(picker) }
+        }
+    }
+
+    /// 一覧は、ほかのアプリへ移ると閉じる。閉じた知らせ（didChoose）が来なくても、トレイが開いたままにならないようにする
+    @objc private func appResignedWhileSharing() {
+        if let sharePicker { sharePickerClosed(sharePicker) }
+    }
+
+    /// 共有の一覧が閉じた。トレイを、いつもどおり閉じられるようにする
+    fileprivate func sharePickerClosed(_ picker: NSSharingServicePicker) {
+        guard sharePicker === picker else { return }
+        sharePicker = nil
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didResignActiveNotification, object: nil)
+        scheduleSettle(after: 0.25)
+    }
+
+    /// AirDrop の送り先を選ぶ画面などは、出るときに macOS が TriTab を前面のアプリにする。
+    /// 閉じたあとも TriTab が前面のままだと、キーボードで打ったものが TriTab に来てしまう（画面は前のアプリのまま見えるのに）。
+    /// それで、送る前に使っていたアプリを覚えておき、閉じたらそこへ戻す
+    private func rememberAppBeforeSharing() {
+        let front = NSWorkspace.shared.frontmostApplication
+        appBeforeSharing = front == NSRunningApplication.current ? nil : front
+    }
+
+    /// 送り終えたか、送らずに閉じた
+    fileprivate func sharingEnded() {
+        guard let app = appBeforeSharing else { return }
+        appBeforeSharing = nil
+        // メールなど、ほかのアプリが開いたときは、そのアプリのままにする
+        guard NSApp.isActive, !app.isTerminated else { return }
+        app.activate()
+    }
+
     /// 場所を確かめ直した、いまの項目（元のファイルがあとから動いていても、その先を開けるように）
     private func current(_ targets: [ShelfItem]) -> [ShelfItem] {
         let ids = targets.map(\.id)
@@ -115,6 +192,30 @@ extension ShelfController {
         let item = ClosureMenuItem(title: title, handler: handler)
         item.isEnabled = enabled
         return item
+    }
+}
+
+extension ShelfController: NSSharingServicePickerDelegate {
+    /// 送り方を選んだか、選ばずに閉じた
+    func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        sharePickerClosed(picker)
+        if service == nil { sharingEnded() }
+    }
+
+    /// 選んだ送り方（AirDrop など）が終わったら知らせてもらう
+    func sharingServicePicker(_ picker: NSSharingServicePicker,
+                              delegateFor sharingService: NSSharingService) -> NSSharingServiceDelegate? { self }
+}
+
+/// 送る画面を閉じると、送ったときも送らずに閉じたときも、どちらかが呼ばれる
+/// （AirDrop は、キャンセルで閉じても didShareItems が来る）
+extension ShelfController: NSSharingServiceDelegate {
+    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        sharingEnded()
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        sharingEnded()
     }
 }
 

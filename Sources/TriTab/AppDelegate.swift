@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case "qlclose": QLPreviewPanel.shared()?.orderOut(nil)
                 case "clear": self.shelf.removeAll()
                 case "selectall": self.shelf.selectAll()
+                case "airdrop": self.shelf.airDropSelectionOrAll() // 上の帯の AirDrop のボタンと同じ
                 default: break
                 }
             }

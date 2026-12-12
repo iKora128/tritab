@@ -419,4 +419,10 @@ public enum ShelfRules {
         case .keep: return true
         }
     }
+
+    /// AirDrop や共有で送るもの。使えるファイルだけを送り、まとめは中のファイルを 1 つずつ並べる。
+    /// トレイに置いたリンク（.webloc）は、ファイルではなく URL そのものを送る（受け取った iPhone では Safari で開ける）
+    public static func sharedURLs(of items: [ShelfItem]) -> [URL] {
+        items.flatMap(\.files).filter(\.isAvailable).map { ShelfLibrary.linkTarget(of: $0.url) ?? $0.url }
+    }
 }

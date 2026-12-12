@@ -210,6 +210,10 @@ final class ShelfController: NSObject {
     private static let discardDelay: TimeInterval = 10 * 60
     /// 右クリックメニューを開いているあいだ（トレイを閉じない）
     var menuOpen = false
+    /// 出している共有の一覧（トレイの項目のすぐ下に出すので、出ているあいだはトレイを閉じない）
+    var sharePicker: NSSharingServicePicker?
+    /// 送る前に使っていたアプリ（送る画面を閉じたら、そこへ戻す。ShelfActions の rememberAppBeforeSharing）
+    var appBeforeSharing: NSRunningApplication?
     /// マウスが乗っている項目（スペースで Quick Look する対象）
     var hoveredItem: UUID?
     private var previewCaption: String?
@@ -1172,7 +1176,7 @@ final class ShelfController: NSObject {
             guard let self else { return }
             self.settleWork = nil
             if self.panel?.containsMouse == true || self.draggingOut || self.dragContent != nil || self.menuOpen
-                || MemoEditor.shared.isOpen || self.previewing || self.previewCaption != nil {
+                || self.sharePicker != nil || MemoEditor.shared.isOpen || self.previewing || self.previewCaption != nil {
                 shelfTrace("settle skipped overTray=\(self.panel?.containsMouse == true) out=\(self.draggingOut) carrying=\(self.dragContent != nil)")
                 return
             }
@@ -1940,6 +1944,16 @@ final class ShelfStage: NSView {
         b.frame.size = NSSize(width: 22, height: 20)
         return b
     }()
+    /// AirDrop で送る: 上の帯の右端、「トレイを空にする」の左に置く。選んだ項目を、選んでいなければ全部を送る
+    private lazy var airDropButton: ShelfFirstClickButton = {
+        let b = ShelfFirstClickButton(image: NSImage(systemSymbolName: "dot.radiowaves.up.forward", accessibilityDescription: "AirDrop")!,
+                                      target: self, action: #selector(airDropItems))
+        b.isBordered = false
+        b.contentTintColor = NSColor(white: 1, alpha: 0.5)
+        b.toolTip = L("選んだ項目を AirDrop で送る（選んでいなければ全部）", "AirDrop the selected items (or everything, if nothing is selected)")
+        b.frame.size = NSSize(width: 22, height: 20)
+        return b
+    }()
     private lazy var memoButton = ShelfSideButton(symbol: "square.and.pencil", title: L("新規メモ", "New Note"), shortcut: "⌘N") { [weak self] in
         self?.controller?.createMemo(edit: true)
     }
@@ -1992,7 +2006,8 @@ final class ShelfStage: NSView {
             if showsDropZones { break } // ファイルを持ってきているあいだは、受け口だけ
             if !order.isEmpty {
                 clearButton.setFrameOrigin(NSPoint(x: area.width - 16 - 22, y: area.height + (notchHeight - 20) / 2))
-                shown.append(clearButton)
+                airDropButton.setFrameOrigin(NSPoint(x: clearButton.frame.minX - 6 - 22, y: clearButton.frame.minY))
+                shown += [clearButton, airDropButton]
             }
             if let caption {
                 if order.isEmpty { center(text(captionLabel, caption)) }
@@ -2046,6 +2061,7 @@ final class ShelfStage: NSView {
     }
 
     @objc private func clearAll() { controller?.removeAll() }
+    @objc private func airDropItems() { controller?.airDropSelectionOrAll() }
 
     func bounce() {
         let a = CAKeyframeAnimation(keyPath: "transform.scale")
@@ -2428,7 +2444,7 @@ final class ShelfItemView: NSView, NSDraggingSource {
 
     override func rightMouseDown(with event: NSEvent) {
         guard let controller else { return }
-        controller.popUp(controller.contextMenu(for: item.id), with: event, for: self)
+        controller.popUp(controller.contextMenu(for: item.id, from: self), with: event, for: self)
     }
 
     // MARK: 外へドラッグ

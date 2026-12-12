@@ -664,4 +664,20 @@ private final class Sandbox {
         #expect(!FileManager.default.fileExists(atPath: copy.url.deletingLastPathComponent().path))
         #expect(box.trashed.isEmpty)
     }
+
+    @Test func sharingSendsLinksAsWebAddressesAndSkipsMissingFiles() throws {
+        let box = Sandbox()
+        let photo = box.library.reference(to: box.file("photo.jpg"))
+        let link = try #require(box.library.storeLink(URL(string: "https://example.com/page")!, title: "Example"))
+        var missing = box.library.reference(to: box.file("gone.txt"))
+        missing.status = .missing
+        let stack = ShelfItem.group([box.library.reference(to: box.file("a.txt")),
+                                     box.library.reference(to: box.file("b.txt"))])
+
+        let urls = ShelfRules.sharedURLs(of: [photo, link, missing, stack])
+        #expect(urls.count == 4)
+        #expect(path(urls[0]) == path(photo.url))
+        #expect(urls[1] == URL(string: "https://example.com/page")) // .webloc ではなく、リンクそのもの
+        #expect(urls[2...].map { path($0) } == stack.files.map { path($0.url) }) // まとめは中のファイルを全部
+    }
 }
